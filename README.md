@@ -97,6 +97,7 @@ Module map:
 | P2 | Kalman/RTS trajectory optimization (players + ball) | ✅ Done |
 | P2 | Ball detection: high-res + trajectory filter; TrackNet backend | ✅ Done (weights manual) |
 | P2 | Human-in-the-loop ID correction + rebuild | ✅ Done |
+| P2 | **Pitch line registration to standard template** | ⚠️ **Main open obstacle** (see below) |
 | P3 | Whole-match batch processing (auto-segment) | ⏳ Planned |
 | P3 | Event detection & timeline (pass/shot/tackle) | ⏳ Planned |
 | P3 | Multi-match aggregated player profiles | ⏳ Planned |
@@ -159,6 +160,33 @@ segments.
 ---
 
 ## Honest limitations
+
+### ⚠️ Main open obstacle: pitch line registration
+
+Accurate metrics depend on the homography that maps the broadcast frame to a standard pitch.
+The keypoint model gives a usable homography but with a residual (~1 m, varying with camera
+motion). We tried to snap it onto the objectively-detected white lines — the **white-line
+detection itself works well**, but the **matching to the standard template does not decisively
+improve accuracy**. Attempts (all implemented, all regression-safe, none decisive):
+
+1. **Point ICP** (template → nearest white via distance-transform): snaps to the wrong
+   neighbouring line when the init is off by ~a line spacing (local minimum). Disabled by default.
+2. **Line-correspondence DLT + center circle**: only 26/75 frames accepted; circle detection
+   contaminated by the halfway line.
+3. **ICP of detected centerline → template nearest-neighbour**: 65/75 accepted, median
+   nearest-neighbour 15.7 → 8.9 px; good on typical frames, off on wide midfield shots.
+4. **Three-part local matching + re-assembly** (goal-end / center / goal-end): 16.7 → 9.8 px.
+5. **Dropping the off-screen near touchline** from matching: 9.8 → 9.1 px — marginal.
+
+**Root cause (honest):** on wide midfield shots the only strong cues are the far touchline +
+halfway line; the near touchline is off-screen, goal ends are out of frame, and center-circle
+arc points are a small minority. The vertical scale along the halfway line is therefore weakly
+observable — a **single-frame geometric observability problem**, not an algorithm bug, so every
+single-frame method is capped by it. The intended fix is **multi-frame temporal fusion** (the
+pitch is rigid; jointly estimate a consistent homography sequence), possibly with lens-distortion
+modelling. See `docs/项目规划与架构设计.md` §15.19 and `src/soccercoach/line_registration.py`.
+
+### Other limitations
 
 - Estimates, not GPS-grade measurement: ~10–15% error at the far side / during fast camera
   moves. Every player carries a `metric_reliability` and the UI flags low-confidence ones.
