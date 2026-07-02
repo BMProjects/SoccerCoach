@@ -15,41 +15,53 @@ from .geometry import apply_homography
 
 
 def green_field_mask(bgr: np.ndarray) -> np.ndarray:
-    """绿茵场区域掩膜（HSV 绿色阈值 + 闭运算填洞），返回 uint8 二值(0/255)。"""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    green = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
-    return cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+    """绿茵场区域掩膜：先降采样+模糊识别大块绿地，取最大连通域并填充→平滑区域。
+
+    降采样+模糊抑制噪声/小锯齿；开运算去观众席等零散绿点；只保留最大绿色连通域=球场，
+    从而排除球场外的绿色（如绿衣观众）。返回全尺寸 uint8 二值(0/255)。
+    """
+    h, w = bgr.shape[:2]
+    small = cv2.GaussianBlur(cv2.resize(bgr, (w // 4, h // 4)), (5, 5), 0)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    g = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
+    g = cv2.morphologyEx(g, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    cnts, _ = cv2.findContours(g, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    mask = np.zeros_like(g)
+    if cnts:
+        cv2.drawContours(mask, [max(cnts, key=cv2.contourArea)], -1, 255, -1)
+    return cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
 
 
 def field_boundary(green: np.ndarray) -> np.ndarray | None:
-    """绿茵场最大连通轮廓（球场边界）；无有效区域返回 None。"""
+    """球场边界：最大绿色轮廓做多边形拟合（平滑规则），无有效区域返回 None。"""
     cnts, _ = cv2.findContours(green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
         return None
     c = max(cnts, key=cv2.contourArea)
-    return c if cv2.contourArea(c) > 0.03 * green.size else None
+    if cv2.contourArea(c) < 0.03 * green.size:
+        return None
+    return cv2.approxPolyDP(c, 0.005 * cv2.arcLength(c, True), True)
 
 
 def white_line_mask(bgr: np.ndarray) -> np.ndarray:
-    """在绿色球场区域内提取白线像素（只保留细长线状结构），返回 uint8 二值(0/255)。
+    """场内白色长线（直线/曲线）掩膜，返回 uint8 二值(0/255)。
 
-    关键：剔除白球衣/广告牌等紧凑白色块（会把 homography 拉偏）——只保留"细"或"长条"
-    的连通域。绿色场地掩膜把场外白色排除，连通域形状过滤把场内白衣排除。
+    用白色 top-hat（相对局部背景的高对比亮细结构）而非绝对阈值——对割草条纹/明暗鲁棒；
+    闭运算连断裂；连通域长度过滤只留"长"结构（球场线/中圈），剔除球衣白块与小锯齿。
     """
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    green = green_field_mask(bgr)
-    field = cv2.erode(green, np.ones((5, 5), np.uint8))  # 收一点，避开边界杂白
-    white = cv2.inRange(hsv, (0, 0, 165), (180, 60, 255))
-    lines = cv2.morphologyEx(cv2.bitwise_and(white, field), cv2.MORPH_OPEN,
-                             np.ones((2, 2), np.uint8))
+    field = cv2.erode(green_field_mask(bgr), np.ones((7, 7), np.uint8))
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))
+    tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, k)   # 亮细结构（相对对比）
+    m = cv2.bitwise_and(cv2.inRange(tophat, 18, 255), field)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))  # 连断裂
 
-    # 连通域形状过滤：保留细(短边<=8px)或强长条(长宽比>=5)，剔除紧凑白块（球衣等）
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(lines, connectivity=8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     good = np.zeros(n, dtype=bool)
     for i in range(1, n):
-        w, h, area = int(stats[i, 2]), int(stats[i, 3]), int(stats[i, 4])
-        short, long_ = min(w, h), max(w, h)
-        good[i] = area >= 12 and (short <= 8 or long_ / max(short, 1) >= 5)
+        ww, hh, area = int(stats[i, 2]), int(stats[i, 3]), int(stats[i, 4])
+        good[i] = area >= 40 and max(ww, hh) >= 40   # 只留长结构（线/圈）
     return np.where(good[labels], 255, 0).astype(np.uint8)
 
 

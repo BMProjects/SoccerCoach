@@ -370,6 +370,7 @@ def build() -> gr.Blocks:
                       [run_msg, match_dd])
         demo.load(on_select_match, match_dd, view_out)
         demo.load(corr_tables, match_dd, [anchors_tb, tracks_tb])
+        demo.load(on_pick_video, [srv_dd, up_in], [start_in, end_in, dur_hint])
     return demo
 
 
