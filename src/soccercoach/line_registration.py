@@ -24,6 +24,28 @@ _REGIONS = [
     np.abs(_TPL_PTS[:, 0]) <= _X_SPLIT,
     _TPL_PTS[:, 0] > _X_SPLIT,
 ]
+_HALF_L = float(np.abs(_TPL_PTS[:, 0]).max())   # 半场长 ~52.5m
+_HALF_W = float(np.abs(_TPL_PTS[:, 1]).max())   # 半场宽 ~34m
+
+
+def _drop_near_touchline(h_init: np.ndarray) -> np.ndarray:
+    """返回排除"近端长边"（画面底部、广播中通常不可见）后的模板点布尔掩膜。
+
+    近端边线常在画外，若保留会把检测点强行匹配到不存在的线上、拉偏整体。以初值 homography
+    投影两条长边中点，取投影更靠画面下方(image y 更大)者为近端，剔除其边线点（保留球门线角点）。
+    """
+    keep = np.ones(len(_TPL_PTS), dtype=bool)
+    try:
+        g = np.linalg.inv(h_init)
+    except np.linalg.LinAlgError:
+        return keep
+    ys = _project(g, np.array([[0.0, -_HALF_W], [0.0, _HALF_W]]))[:, 1]
+    if not np.all(np.isfinite(ys)):
+        return keep
+    near_y = -_HALF_W if ys[0] > ys[1] else _HALF_W
+    is_sideline = (np.abs(_TPL_PTS[:, 1] - near_y) < 3.0) & (np.abs(_TPL_PTS[:, 0]) < _HALF_L - 2.0)
+    keep[is_sideline] = False
+    return keep
 
 
 def _skeleton(mask: np.ndarray) -> np.ndarray:
@@ -58,9 +80,9 @@ def _detected_centerline(bgr: np.ndarray, max_pts: int = 600) -> np.ndarray:
 
 
 def _median_nn(g: np.ndarray, det: np.ndarray, w: int, h: int,
-               gate: float) -> float:
+               gate: float, tpl: np.ndarray) -> float:
     """检测点到模板投影点的最近距离中位数（只统计 gate 内的），px。"""
-    tproj = _project(g, _TPL_PTS)
+    tproj = _project(g, tpl)
     inb = (tproj[:, 0] >= 0) & (tproj[:, 0] < w) & (tproj[:, 1] >= 0) & (tproj[:, 1] < h)
     tproj = tproj[inb]
     if len(tproj) < 4 or len(det) == 0:
@@ -124,12 +146,14 @@ def refine_homography_icp(
     if len(det) < min_corr:
         return h_img2pitch, float("inf"), False
 
-    r0 = _median_nn(np.linalg.inv(h_img2pitch), det, w, h, 55.0)
+    active = _drop_near_touchline(h_img2pitch)   # 剔除近端(画面底部)长边
+    tpl_active = _TPL_PTS[active]
+    r0 = _median_nn(np.linalg.inv(h_img2pitch), det, w, h, 55.0, tpl_active)
     H = h_img2pitch
     for _ in range(outer):
         srcs, dsts = [], []
         for reg in _REGIONS:
-            res = _local_icp(H, det, _TPL_PTS[reg], w, h)
+            res = _local_icp(H, det, _TPL_PTS[reg & active], w, h)
             if res is not None:
                 srcs.append(res[0])
                 dsts.append(res[1])
@@ -144,7 +168,7 @@ def refine_homography_icp(
             break
         H = H_new
 
-    r = _median_nn(np.linalg.inv(H), det, w, h, 55.0)
+    r = _median_nn(np.linalg.inv(H), det, w, h, 55.0, tpl_active)
     if not np.isfinite(r) or r > 0.9 * r0:
         return h_img2pitch, r0, False
     ref = np.array([[0, 0], [45, 0], [-45, 0], [0, 30], [0, -30]], float)
