@@ -4,7 +4,8 @@
   - 绿色球场区域（淡绿半透明）
   - 球场边界（凸包直线拟合，青色）
   - 场内白色长线/曲线检测（红色）
-  - 与标准球场模板匹配后的标线（品红）——关键点 homography 初值 + 白线 ICP 精修
+  - 关键点模型给出的标准标线（橙色，含定位偏差）
+  - 线对齐精修后的标准标线（品红）——把橙色拉到检测白线上
 
     uv run --extra cv python scripts/viz_field_lines.py \
         --video data/raw/sample_bra_jpn_pano.mp4 --start-s 0 --end-s 15 --target-fps 15
@@ -20,18 +21,17 @@ import numpy as np
 
 from soccercoach.config import load_config
 from soccercoach.geometry import apply_homography
+from soccercoach.line_registration import refine_homography_lines
 from soccercoach.pipeline.m1_preprocess import effective_fps, iter_frames, probe_video
 from soccercoach.pipeline.m5_auto import PitchKeypointCalibrator
 from soccercoach.pitch_lines import (
     field_boundary,
     green_field_mask,
-    refine_homography,
     white_line_mask,
 )
 from soccercoach.pitch_template import (
     CENTER_CIRCLE_RADIUS_M,
     EDGES,
-    dense_line_points,
     roboflow_template_fifa,
 )
 from soccercoach.render import _h264_writer, _text, _write_bgr
@@ -76,19 +76,18 @@ def main() -> None:
     ap.add_argument("--target-fps", type=float, default=15.0)
     ap.add_argument("--out", default="data/outputs/field_lines_viz.mp4")
     ap.add_argument("--no-match", action="store_true", help="跳过标准标线匹配（仅检测）")
-    ap.add_argument("--refine", action="store_true", help="用白线 ICP 精修 homography（实验）")
+    ap.add_argument("--no-refine", action="store_true", help="不做线对齐精修（只画关键点模板）")
     args = ap.parse_args()
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     eff = effective_fps(probe_video(args.video).fps, args.target_fps)
     writer = _h264_writer(args.out, eff)
 
-    cal = dense = None
+    cal = None
     if not args.no_match:
         cc = load_config("model")["calibration"]
         cal = PitchKeypointCalibrator(cc["keypoint_weights"], min_kpt_conf=cc["min_kpt_conf"],
                                       min_points=cc["min_points"])
-        dense = dense_line_points()
 
     for _, frame in iter_frames(args.video, args.start_s, args.end_s, args.target_fps):
         green = green_field_mask(frame)
@@ -101,13 +100,15 @@ def main() -> None:
         if c is not None:
             cv2.drawContours(viz, [c], -1, (255, 255, 0), 3)     # cyan boundary
         viz[white > 0] = (0, 0, 255)                              # red detected white lines
-        if cal is not None:                                      # magenta matched template
+        if cal is not None:
             H, _, _ = cal.homography_for_frame(frame)
             if H is not None:
-                if args.refine:
-                    H, _ = refine_homography(H, frame, dense)
-                draw_template(viz, H, (255, 0, 255))
-        _text(viz, "green=field  cyan=boundary  red=detected lines  magenta=matched pitch",
+                draw_template(viz, H, (0, 165, 255))              # orange = keypoint model
+                if not args.no_refine:
+                    H2, _, ok = refine_homography_lines(H, frame)
+                    if ok:
+                        draw_template(viz, H2, (255, 0, 255))     # magenta = line-aligned
+        _text(viz, "green=field  cyan=boundary  red=detected  orange=keypoint  magenta=aligned",
               (14, 28), (255, 255, 255), 0.6, 2)
         _write_bgr(writer, viz)
 

@@ -15,22 +15,10 @@ from .geometry import apply_homography
 
 
 def green_field_mask(bgr: np.ndarray) -> np.ndarray:
-    """绿茵场区域掩膜：先降采样+模糊识别大块绿地，取最大连通域并填充→平滑区域。
-
-    降采样+模糊抑制噪声/小锯齿；开运算去观众席等零散绿点；只保留最大绿色连通域=球场，
-    从而排除球场外的绿色（如绿衣观众）。返回全尺寸 uint8 二值(0/255)。
-    """
-    h, w = bgr.shape[:2]
-    small = cv2.GaussianBlur(cv2.resize(bgr, (w // 4, h // 4)), (5, 5), 0)
-    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
-    g = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
-    g = cv2.morphologyEx(g, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
-    cnts, _ = cv2.findContours(g, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    mask = np.zeros_like(g)
-    if cnts:
-        cv2.drawContours(mask, [max(cnts, key=cv2.contourArea)], -1, 255, -1)
-    return cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+    """绿茵场区域掩膜（HSV 绿色阈值 + 闭运算填洞），返回 uint8 二值(0/255)。"""
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    green = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
+    return cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
 
 
 def field_boundary(green: np.ndarray) -> np.ndarray | None:
@@ -56,10 +44,12 @@ def white_line_mask(bgr: np.ndarray) -> np.ndarray:
     高填充块）与离散小聚集。
     """
     field = cv2.erode(green_field_mask(bgr), np.ones((7, 7), np.uint8))
-    ys, xs = np.where(field > 0)
-    if ys.size == 0:
+    nf, lf, sf, _ = cv2.connectedComponentsWithStats(field, connectivity=8)
+    if nf <= 1:
         return np.zeros(field.shape, np.uint8)
-    fw, fh = xs.max() - xs.min(), ys.max() - ys.min()
+    fi = 1 + int(np.argmax(sf[1:, cv2.CC_STAT_AREA]))  # 最大绿色连通域=球场
+    field = np.where(lf == fi, 255, 0).astype(np.uint8)  # 排除场外零散绿（观众等）
+    fw, fh = int(sf[fi, cv2.CC_STAT_WIDTH]), int(sf[fi, cv2.CC_STAT_HEIGHT])
     span_min = 0.10 * max(fw, fh)   # 线跨度至少为球场长边的 ~10%
 
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
