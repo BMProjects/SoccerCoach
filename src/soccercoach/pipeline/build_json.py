@@ -31,12 +31,15 @@ TRACKS_COLUMNS = [
 def _thirds_fractions(
     x: np.ndarray, y: np.ndarray, attack_dir: str, pitch: Pitch
 ) -> tuple[float, float]:
-    """返回 (进攻三区占比, 防守三区占比)，按归一化到 +x 进攻的坐标。"""
+    """返回 (进攻占比, 防守占比)，按归一化到 +x 进攻的坐标。
+
+    以**球场半场**（中线）划分而非三区：三区在中场序列里大多为 0 → 雷达两轴塌陷；
+    半场划分让"前压/回撤"在各球员间始终有区分度（后卫偏守、前锋偏攻），雷达更可参考。
+    """
     xy = normalize_attack_direction(np.column_stack([x, y]), attack_dir)
     xn = xy[:, 0]
-    edge = pitch.length_m / 6.0
-    att = float(np.mean(xn > edge))
-    dfn = float(np.mean(xn < -edge))
+    att = float(np.mean(xn > 0.0))   # 进攻半场时间占比
+    dfn = float(np.mean(xn < 0.0))   # 防守半场时间占比
     return att, dfn
 
 

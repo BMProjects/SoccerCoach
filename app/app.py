@@ -249,6 +249,21 @@ def raw_videos() -> list[str]:
                   if f.suffix.lower() in VIDEO_EXTS)
 
 
+def on_pick_video(server_file: str, upload):
+    """探测所选视频时长 → 更新起止滑块上限 + 最大帧提示。"""
+    video = upload if upload else (str(RAW / server_file) if server_file else None)
+    if not video or not Path(video).exists():
+        return (gr.update(maximum=60, value=0), gr.update(maximum=60, value=20), "")
+    from soccercoach.pipeline.m1_preprocess import probe_video
+    p = probe_video(video)
+    dur = max(1, int(p.duration_s))
+    hint = (f"**Duration {dur}s** ({dur//60}:{dur%60:02d}) · source fps {p.fps:.0f} · "
+            f"{p.width}×{p.height} · total {p.frame_count} frames. "
+            f"Pick a window below (analysis subsamples to the chosen fps).")
+    return (gr.update(maximum=dur, value=0),
+            gr.update(maximum=dur, value=min(dur, 20)), hint)
+
+
 def run_analysis(server_file: str, upload, start_s: float, end_s: float, fps: int,
                  mid: str, progress=gr.Progress()):  # noqa: B008  (Gradio idiom)
     video = None
@@ -329,9 +344,10 @@ def build() -> gr.Blocks:
                 with gr.Row():
                     srv_dd = gr.Dropdown(raw_videos(), label="Server video (data/raw/)")
                     up_in = gr.Video(label="…or upload a clip", sources=["upload"])
+                dur_hint = gr.Markdown("Select a video to see its duration / max length.")
                 with gr.Row():
-                    start_in = gr.Number(0, label="Start (s)")
-                    end_in = gr.Number(20, label="End (s)")
+                    start_in = gr.Slider(0, 60, value=0, step=1, label="Start (s)")
+                    end_in = gr.Slider(0, 60, value=20, step=1, label="End (s)")
                     fps_in = gr.Dropdown([10, 15, 25], value=15, label="Analysis fps")
                     mid_in = gr.Textbox(label="Match id (blank = auto)")
                 run_btn = gr.Button("🚀 Run analysis", variant="primary")
@@ -347,6 +363,8 @@ def build() -> gr.Blocks:
         corr_btn.click(apply_corrections_ui,
                        [match_dd, merge_in, drop_in, team_tid, team_val],
                        [corr_msg, match_dd])
+        srv_dd.change(on_pick_video, [srv_dd, up_in], [start_in, end_in, dur_hint])
+        up_in.change(on_pick_video, [srv_dd, up_in], [start_in, end_in, dur_hint])
         run_btn.click(run_analysis,
                       [srv_dd, up_in, start_in, end_in, fps_in, mid_in],
                       [run_msg, match_dd])

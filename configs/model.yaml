@@ -60,6 +60,6 @@ calibration:
                                 # （应对大幅镜头移动/推进：以球场识别为锚，帧间光流补齐）
   min_spread_x: 0.30         # 关键点在图像横向最小张成占比（不足=只看到局部球场→拒绝硬拟合）
   min_spread_y: 0.18         # 纵向最小张成占比
-  refine_lines: true         # 用绿茵场白线检测把 homography 精修对齐真实球场线（ICP）
+  refine_lines: false        # 白线 ICP 精修（实测在含白球衣/广告牌场景反而更差，默认关闭；可选开）
   refine_search_px: 25       # 投影模板点吸附到白线的最大搜索半径(px)
   refine_iters: 3            # ICP 迭代次数
