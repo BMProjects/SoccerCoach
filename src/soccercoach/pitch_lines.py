@@ -15,25 +15,33 @@ from .geometry import apply_homography
 
 
 def green_field_mask(bgr: np.ndarray) -> np.ndarray:
-    """绿茵场区域掩膜（HSV 绿色阈值 + 闭运算填洞），返回 uint8 二值(0/255)。"""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    green = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
-    return cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+    """绿茵场区域掩膜：先降采样+模糊识别大块绿地，取最大连通域并填充→平滑区域。
+
+    降采样+模糊抑制噪声/小锯齿；开运算去观众席等零散绿点；只保留最大绿色连通域=球场，
+    从而排除球场外的绿色（如绿衣观众）。返回全尺寸 uint8 二值(0/255)。
+    """
+    h, w = bgr.shape[:2]
+    small = cv2.GaussianBlur(cv2.resize(bgr, (w // 4, h // 4)), (5, 5), 0)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    g = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
+    g = cv2.morphologyEx(g, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    cnts, _ = cv2.findContours(g, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    mask = np.zeros_like(g)
+    if cnts:
+        cv2.drawContours(mask, [max(cnts, key=cv2.contourArea)], -1, 255, -1)
+    return cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
 
 
 def field_boundary(green: np.ndarray) -> np.ndarray | None:
-    """球场边界：最大绿色区域的**凸包 + 多边形拟合** → 直线边（长方形在透视下仍为直边）。
-
-    凸包消除背景近似绿物造成的凹陷锯齿；approxPolyDP 归并为少数直线段。返回顶点数组或 None。
-    """
+    """球场边界：最大绿色轮廓做多边形拟合（贴合边缘、去锯齿），无有效区域返回 None。"""
     cnts, _ = cv2.findContours(green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
         return None
     c = max(cnts, key=cv2.contourArea)
     if cv2.contourArea(c) < 0.03 * green.size:
         return None
-    hull = cv2.convexHull(c)
-    return cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)
+    return cv2.approxPolyDP(c, 0.005 * cv2.arcLength(c, True), True)
 
 
 def white_line_mask(bgr: np.ndarray) -> np.ndarray:

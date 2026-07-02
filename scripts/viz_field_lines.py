@@ -21,7 +21,7 @@ import numpy as np
 
 from soccercoach.config import load_config
 from soccercoach.geometry import apply_homography
-from soccercoach.line_registration import refine_homography_lines
+from soccercoach.line_registration import refine_homography_icp
 from soccercoach.pipeline.m1_preprocess import effective_fps, iter_frames, probe_video
 from soccercoach.pipeline.m5_auto import PitchKeypointCalibrator
 from soccercoach.pitch_lines import (
@@ -32,6 +32,7 @@ from soccercoach.pitch_lines import (
 from soccercoach.pitch_template import (
     CENTER_CIRCLE_RADIUS_M,
     EDGES,
+    penalty_arc_points,
     roboflow_template_fifa,
 )
 from soccercoach.render import _h264_writer, _text, _write_bgr
@@ -40,6 +41,7 @@ _TPL = roboflow_template_fifa()
 _CIRCLE = np.column_stack([
     CENTER_CIRCLE_RADIUS_M * np.cos(np.linspace(0, 2 * np.pi, 60)),
     CENTER_CIRCLE_RADIUS_M * np.sin(np.linspace(0, 2 * np.pi, 60))])
+_ARCS = penalty_arc_points()
 
 
 def draw_template(img, h_img2pitch, color) -> None:
@@ -60,12 +62,17 @@ def draw_template(img, h_img2pitch, color) -> None:
         if ok:
             cv2.line(img, a, b, color, 2, cv2.LINE_AA)
 
+    def polyline(curve):
+        cp = apply_homography(g, curve)
+        for a, b in zip(cp[:-1], cp[1:], strict=False):
+            seg(a, b)
+
     pts = apply_homography(g, _TPL)
     for a, b in EDGES:
         seg(pts[a], pts[b])
-    cp = apply_homography(g, _CIRCLE)
-    for a, b in zip(cp[:-1], cp[1:], strict=False):
-        seg(a, b)
+    polyline(_CIRCLE)
+    for arc in _ARCS:
+        polyline(arc)
 
 
 def main() -> None:
@@ -105,9 +112,9 @@ def main() -> None:
             if H is not None:
                 draw_template(viz, H, (0, 165, 255))              # orange = keypoint model
                 if not args.no_refine:
-                    H2, _, ok = refine_homography_lines(H, frame)
+                    H2, _, ok = refine_homography_icp(H, frame)
                     if ok:
-                        draw_template(viz, H2, (255, 0, 255))     # magenta = line-aligned
+                        draw_template(viz, H2, (255, 0, 255))     # magenta = ICP-aligned
         _text(viz, "green=field  cyan=boundary  red=detected  orange=keypoint  magenta=aligned",
               (14, 28), (255, 255, 255), 0.6, 2)
         _write_bgr(writer, viz)

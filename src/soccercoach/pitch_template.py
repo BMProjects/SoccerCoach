@@ -38,6 +38,26 @@ EDGES: list[tuple[int, int]] = [
     (13, 24), (17, 25), (22, 26), (23, 27), (20, 28), (16, 29),
 ]
 CENTER_CIRCLE_RADIUS_M = 9.15
+PENALTY_SPOT_FROM_GOAL_M = 11.0   # 罚球点距球门线
+PENALTY_BOX_FROM_GOAL_M = 16.5    # 罚球区(大禁区)线距球门线
+
+
+def penalty_arc_points(length_m: float = 105.0, n: int = 41) -> list[np.ndarray]:
+    """两侧罚球弧("D")采样点，中心原点、米。roboflow 32 点模板不含此弧，需单独构造。
+
+    弧是以罚球点为心、半径 = 中圈半径(9.15m)的圆，只取罚球区线之外（朝场中）的那段。
+    返回 [左弧(n,2), 右弧(n,2)]。
+    """
+    half = length_m / 2.0
+    r = CENTER_CIRCLE_RADIUS_M
+    arcs: list[np.ndarray] = []
+    for sign in (-1.0, 1.0):                       # -1=左, +1=右
+        spot_x = sign * (half - PENALTY_SPOT_FROM_GOAL_M)
+        box_x = sign * (half - PENALTY_BOX_FROM_GOAL_M)
+        a = float(np.arccos(np.clip((box_x - spot_x) / r, -1.0, 1.0)))
+        th = np.linspace(-a, a, n) if sign < 0 else np.linspace(a, 2 * np.pi - a, n)
+        arcs.append(np.column_stack([spot_x + r * np.cos(th), r * np.sin(th)]))
+    return arcs
 
 
 def roboflow_template_fifa(length_m: float = 105.0, width_m: float = 68.0) -> np.ndarray:
@@ -63,4 +83,5 @@ def dense_line_points(spacing_m: float = 1.0, length_m: float = 105.0,
     t = np.linspace(0, 2 * np.pi, 120, endpoint=False)
     pts.append(np.column_stack([CENTER_CIRCLE_RADIUS_M * np.cos(t),
                                 CENTER_CIRCLE_RADIUS_M * np.sin(t)]))
+    pts.extend(penalty_arc_points(length_m))       # 补上两侧罚球弧
     return np.unique(np.round(np.concatenate(pts), 2), axis=0)

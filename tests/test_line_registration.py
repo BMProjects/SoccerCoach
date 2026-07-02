@@ -1,6 +1,6 @@
-"""线对齐 homography 精修的合成测试。
+"""ICP homography 精修的合成测试。
 
-构造已知 homography → 渲染球场白线图 → 用带偏移的 H 作初值 → 精修应把残差显著拉低。
+构造已知 homography → 渲染球场白线图 → 用带偏移的 H 作初值 → ICP 应把偏移显著拉回。
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from soccercoach.line_registration import refine_homography_lines
+from soccercoach.line_registration import refine_homography_icp
 from soccercoach.pitch_template import CENTER_CIRCLE_RADIUS_M, EDGES, roboflow_template_fifa
 
 W, H = 960, 540
@@ -64,7 +64,7 @@ def test_line_refine_reduces_offset_when_init_shifted():
     g_init = shift @ g_true
     h_init = np.linalg.inv(g_init)
 
-    h_ref, resid, ok = refine_homography_lines(h_init, bgr)
+    h_ref, resid, ok = refine_homography_icp(h_init, bgr)
     assert ok, "精修应被接受"
 
     g_ref = np.linalg.inv(h_ref)
@@ -77,6 +77,6 @@ def test_line_refine_rejects_when_no_lines():
     bgr = np.zeros((H, W, 3), np.uint8)
     bgr[:] = (40, 140, 40)  # 纯绿无白线
     h = np.linalg.inv(_true_g())
-    h_out, _, ok = refine_homography_lines(h, bgr)
+    h_out, _, ok = refine_homography_icp(h, bgr)
     assert not ok
     assert np.allclose(h_out, h)
