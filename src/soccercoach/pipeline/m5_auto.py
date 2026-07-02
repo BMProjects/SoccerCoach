@@ -24,6 +24,9 @@ class PitchKeypointCalibrator:
         device=None,
         min_spread_x: float = 0.30,
         min_spread_y: float = 0.18,
+        refine_lines: bool = False,
+        refine_search_px: float = 25.0,
+        refine_iters: int = 3,
     ):
         from ultralytics import YOLO  # 延迟导入
 
@@ -32,6 +35,12 @@ class PitchKeypointCalibrator:
         self.min_kpt_conf = float(min_kpt_conf)
         self.min_points = int(min_points)
         self.device = device
+        self.refine_lines = bool(refine_lines)
+        self.refine_search_px = float(refine_search_px)
+        self.refine_iters = int(refine_iters)
+        if self.refine_lines:
+            from ..pitch_template import dense_line_points
+            self._dense = dense_line_points(1.0, length_m, width_m)
         # 关键点在图像中至少张成的横/纵跨度占比；不足则判定"只看到局部球场"，
         # 用聚集点硬拟合会外推出错，故返回失败（交由光流传递沿用宽视角标定）。
         self.min_spread_x = float(min_spread_x)
@@ -77,4 +86,9 @@ class PitchKeypointCalibrator:
             H, rmse = compute_homography(image_pts, pitch_pts)
         except ValueError:
             return None, float("inf"), int(mask.sum())
+        if self.refine_lines:  # 用真实白线把 homography 吸附精修
+            from ..pitch_lines import refine_homography
+            H, _ = refine_homography(H, image, self._dense,
+                                     iters=self.refine_iters,
+                                     search_px=self.refine_search_px)
         return H, rmse, int(mask.sum())

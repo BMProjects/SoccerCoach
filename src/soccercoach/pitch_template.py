@@ -48,3 +48,19 @@ def roboflow_template_fifa(length_m: float = 105.0, width_m: float = 68.0) -> np
     x = (fx - 0.5) * length_m
     y = (fy - 0.5) * width_m
     return np.column_stack([x, y])
+
+
+def dense_line_points(spacing_m: float = 1.0, length_m: float = 105.0,
+                      width_m: float = 68.0) -> np.ndarray:
+    """沿球场线（模板边 + 中心圆）密采样点，中心原点、米。用于线对齐（ICP）精修。"""
+    tpl = roboflow_template_fifa(length_m, width_m)
+    pts: list[np.ndarray] = []
+    for a, b in EDGES:
+        p0, p1 = tpl[a], tpl[b]
+        n = max(2, int(np.hypot(*(p1 - p0)) / spacing_m))
+        t = np.linspace(0, 1, n)[:, None]
+        pts.append(p0 * (1 - t) + p1 * t)
+    t = np.linspace(0, 2 * np.pi, 120, endpoint=False)
+    pts.append(np.column_stack([CENTER_CIRCLE_RADIUS_M * np.cos(t),
+                                CENTER_CIRCLE_RADIUS_M * np.sin(t)]))
+    return np.unique(np.round(np.concatenate(pts), 2), axis=0)

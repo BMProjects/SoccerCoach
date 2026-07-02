@@ -24,7 +24,8 @@ pitch lines (yellow) — so localization can be visually verified.*
   + BoT-SORT with camera-motion compensation (GMC) and ReID.
 - **Pitch calibration**: YOLOv8-pose 32-keypoint model → per-frame homography, robustified
   with RANSAC + spatial-spread rejection + **sparse-optical-flow propagation** for big camera
-  moves; on-screen pitch lines are drawn to verify it.
+  moves + **white-line detection & ICP refinement** (snaps model lines onto the real pitch
+  lines, guarded against over-fit); on-screen pitch lines are drawn to verify it.
 - **Temporal trajectory optimization**: constant-velocity **Kalman + RTS bidirectional
   smoother** for players and ball (uses past *and* future frames offline) → stable positions
   and realistic speeds.
@@ -73,7 +74,7 @@ Module map:
 | Area | Module |
 |---|---|
 | Data contracts | `soccercoach/contracts.py` |
-| Pitch geometry / calibration | `pitch.py`, `geometry.py`, `calibration.py`, `pitch_template.py`, `pipeline/m5_auto.py` |
+| Pitch geometry / calibration | `pitch.py`, `geometry.py`, `calibration.py`, `pitch_template.py`, `pitch_lines.py`, `pipeline/m5_auto.py` |
 | Metrics / scoring / trajectory | `metrics.py`, `scoring.py`, `trajectory.py`, `track_merge.py`, `calibration_smooth.py` |
 | Pipeline | `pipeline/{m1_preprocess,m2_detect,m3_track,m4_team,m5_pitch,tracknet,build_json,runner}.py` |
 | Rendering | `render.py` |

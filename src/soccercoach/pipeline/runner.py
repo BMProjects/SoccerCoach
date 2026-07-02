@@ -244,6 +244,9 @@ def run_video_pipeline(
             min_points=cal_cfg["min_points"], length_m=pitch.length_m, width_m=pitch.width_m,
             min_spread_x=cal_cfg.get("min_spread_x", 0.30),
             min_spread_y=cal_cfg.get("min_spread_y", 0.18),
+            refine_lines=cal_cfg.get("refine_lines", False),
+            refine_search_px=cal_cfg.get("refine_search_px", 25.0),
+            refine_iters=cal_cfg.get("refine_iters", 3),
         )
         stride = int(cal_cfg["keyframe_stride"])
     else:
