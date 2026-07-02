@@ -108,14 +108,12 @@ def main() -> None:
             cv2.drawContours(viz, [c], -1, (255, 255, 0), 3)     # cyan boundary
         viz[white > 0] = (0, 0, 255)                              # red detected white lines
         if cal is not None:
-            H, _, _ = cal.homography_for_frame(frame)
-            if H is not None:
-                draw_template(viz, H, (0, 165, 255))              # orange = keypoint model
-                if not args.no_refine:
-                    H2, _, ok = refine_homography_icp(H, frame)
-                    if ok:
-                        draw_template(viz, H2, (255, 0, 255))     # magenta = ICP-aligned
-        _text(viz, "green=field  cyan=boundary  red=detected  orange=keypoint  magenta=aligned",
+            H, _, _ = cal.homography_for_frame(frame)   # 仅作 ICP 初值，不显示
+            if H is not None and not args.no_refine:
+                H2, _, ok = refine_homography_icp(H, frame)
+                if ok:
+                    draw_template(viz, H2, (255, 0, 255))         # magenta = matched pitch
+        _text(viz, "green=field  cyan=boundary  red=detected  magenta=matched pitch",
               (14, 28), (255, 255, 255), 0.6, 2)
         _write_bgr(writer, viz)
 

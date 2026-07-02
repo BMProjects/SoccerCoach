@@ -1,9 +1,9 @@
-"""基于 ICP 的 homography 精修：把检测白线中心线对齐到标准球场标线模板。
+"""基于分区局部匹配的 homography 精修：把检测白线中心线对齐到标准球场标线模板。
 
-白线检测保持不变。取白线**中心线**像素作为"不完整"点集（现场只看得到部分标线），
-去"完整"的标准球场标线模板点集上做最近邻匹配：每个检测点找模板（经当前 homography 投影
-到图像后）的最近点，建立对应，用 RANSAC 求使**总距离最小**的 homography，迭代并逐步收紧
-邻域阈值以剔除球衣/广告/未建模弧段等离群点。
+白线检测保持不变。取白线**中心线**像素作为"不完整"点集，去"完整"的标准球场标线模板上匹配。
+标准标线沿长边分三段——a) 球门端(底线→罚球弧)、b) 中段(中圈+中线)、c) 对称的另一球门端——
+各段分别对白线中心线做局部最近邻 ICP（更贴合局部结构），再把三段对应汇集，用 RANSAC 反解出
+**一个**统一 homography（"同属一个刚性球场"的相互约束把三段重组为标准球场标线）。
 """
 
 from __future__ import annotations
@@ -15,6 +15,15 @@ from .pitch_lines import white_line_mask
 from .pitch_template import dense_line_points
 
 _TPL_PTS = dense_line_points()          # (M, 2) 标准标线密采样点（含中圈+罚球弧），pitch 米
+
+# 沿长边把球场分三段（罚球弧顶 x≈±32m 处切分）：a=球门端(底线→罚球弧)、
+# b=中段(中圈+中线)、c=对称另一球门端。分区局部匹配后再重组一个统一 homography。
+_X_SPLIT = 32.0
+_REGIONS = [
+    _TPL_PTS[:, 0] < -_X_SPLIT,
+    np.abs(_TPL_PTS[:, 0]) <= _X_SPLIT,
+    _TPL_PTS[:, 0] > _X_SPLIT,
+]
 
 
 def _skeleton(mask: np.ndarray) -> np.ndarray:
@@ -33,7 +42,8 @@ def _project(g: np.ndarray, pts: np.ndarray) -> np.ndarray:
     """pitch->image：批量齐次投影 (N,2)->(N,2)。"""
     h = np.column_stack([pts, np.ones(len(pts))])
     q = h @ g.T
-    return q[:, :2] / q[:, 2:3]
+    w = np.where(np.abs(q[:, 2:3]) < 1e-9, np.nan, q[:, 2:3])  # 避免除零（无穷远点）
+    return q[:, :2] / w
 
 
 def _detected_centerline(bgr: np.ndarray, max_pts: int = 600) -> np.ndarray:
@@ -60,32 +70,26 @@ def _median_nn(g: np.ndarray, det: np.ndarray, w: int, h: int,
     return float(np.median(near)) if near.size else float("inf")
 
 
-def refine_homography_icp(
-    h_img2pitch: np.ndarray, bgr: np.ndarray, iters: int = 8,
-    gate_start: float = 55.0, gate_end: float = 20.0, min_corr: int = 40,
-    max_disp_px: float = 260.0,
-) -> tuple[np.ndarray, float, bool]:
-    """ICP 精修，返回 (image->pitch, 残差px, 是否接受)。
+def _local_icp(
+    h_init: np.ndarray, det: np.ndarray, tpl_reg: np.ndarray, w: int, h: int,
+    iters: int = 6, gate_start: float = 55.0, gate_end: float = 18.0,
+    min_corr: int = 15,
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """对单个分区模板点做局部 ICP，返回收敛时的对应 (src_img, dst_pitch) 或 None。
 
-    每次迭代：模板点经 g 投影到图像 → 每个检测中心线点取最近模板点 → 距离 < gate 的作为
-    对应 → RANSAC 重估 image->pitch → 收紧 gate。接受门槛：残差较初值下降 >=10% 且位移有界，
-    否则原样返回输入 H（保证不劣化）。
+    只用该分区模板点做最近邻匹配 → 只有落在该分区附近的检测点参与 → 局部对齐更贴合。
     """
-    h, w = bgr.shape[:2]
-    det = _detected_centerline(bgr)
-    if len(det) < min_corr:
-        return h_img2pitch, float("inf"), False
-    tpl = _TPL_PTS
-
-    r0 = _median_nn(np.linalg.inv(h_img2pitch), det, w, h, gate_start)
-    H_cur, H_best, r_best = h_img2pitch, h_img2pitch, r0
+    if len(tpl_reg) < 4:
+        return None
+    h_cur = h_init
+    best: tuple[np.ndarray, np.ndarray] | None = None
     for i in range(iters):
         gate = gate_start + (gate_end - gate_start) * i / max(iters - 1, 1)
         try:
-            g = np.linalg.inv(H_cur)
+            g = np.linalg.inv(h_cur)
         except np.linalg.LinAlgError:
             break
-        tproj = _project(g, tpl)
+        tproj = _project(g, tpl_reg)
         inb = (tproj[:, 0] >= 0) & (tproj[:, 0] < w) & (tproj[:, 1] >= 0) & (tproj[:, 1] < h)
         if int(inb.sum()) < 4:
             break
@@ -95,24 +99,60 @@ def refine_homography_icp(
         keep = dmin < gate
         if int(keep.sum()) < min_corr:
             break
-        src = det[keep].astype(np.float32)                 # 图像点（不完整集）
-        dst = tpl[inb][idx[keep]].astype(np.float32)       # 对应模板点（完整集）pitch
+        src = det[keep].astype(np.float32)
+        dst = tpl_reg[inb][idx[keep]].astype(np.float32)
+        h_new, _ = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
+        if h_new is None or not np.all(np.isfinite(h_new)):
+            break
+        h_cur, best = h_new, (src, dst)
+    return best
+
+
+def refine_homography_icp(
+    h_img2pitch: np.ndarray, bgr: np.ndarray, outer: int = 2,
+    min_corr: int = 40, max_disp_px: float = 260.0,
+) -> tuple[np.ndarray, float, bool]:
+    """分区局部匹配 + 重组精修，返回 (image->pitch, 残差px, 是否接受)。
+
+    把标准标线沿长边分三段（球门端 a / 中段 b / 对称球门端 c），各自对白线中心线做局部
+    ICP 得到更贴合的局部对应；再把三段的对应汇集，用 RANSAC 反解出**一个**统一 homography
+    （利用"同属一个刚性球场"的相互约束重组标准球场标线）。关键点 homography 仅作初值、不显示。
+    接受门槛：残差较初值下降 >=10% 且位移有界，否则原样返回输入 H（保证不劣化）。
+    """
+    h, w = bgr.shape[:2]
+    det = _detected_centerline(bgr)
+    if len(det) < min_corr:
+        return h_img2pitch, float("inf"), False
+
+    r0 = _median_nn(np.linalg.inv(h_img2pitch), det, w, h, 55.0)
+    H = h_img2pitch
+    for _ in range(outer):
+        srcs, dsts = [], []
+        for reg in _REGIONS:
+            res = _local_icp(H, det, _TPL_PTS[reg], w, h)
+            if res is not None:
+                srcs.append(res[0])
+                dsts.append(res[1])
+        if not srcs:
+            break
+        src = np.concatenate(srcs)
+        dst = np.concatenate(dsts)
+        if len(src) < min_corr:
+            break
         H_new, _ = cv2.findHomography(src, dst, cv2.RANSAC, 5.0)
         if H_new is None or not np.all(np.isfinite(H_new)):
             break
-        H_cur = H_new
-        r = _median_nn(np.linalg.inv(H_cur), det, w, h, gate_start)
-        if r < r_best:
-            H_best, r_best = H_cur, r
+        H = H_new
 
-    if not np.isfinite(r_best) or r_best > 0.9 * r0:
+    r = _median_nn(np.linalg.inv(H), det, w, h, 55.0)
+    if not np.isfinite(r) or r > 0.9 * r0:
         return h_img2pitch, r0, False
     ref = np.array([[0, 0], [45, 0], [-45, 0], [0, 30], [0, -30]], float)
     try:
         d0 = _project(np.linalg.inv(h_img2pitch), ref)
-        d1 = _project(np.linalg.inv(H_best), ref)
+        d1 = _project(np.linalg.inv(H), ref)
     except np.linalg.LinAlgError:
         return h_img2pitch, r0, False
     if float(np.median(np.hypot(*(d1 - d0).T))) > max_disp_px:
         return h_img2pitch, r0, False
-    return H_best, r_best, True
+    return H, r, True
