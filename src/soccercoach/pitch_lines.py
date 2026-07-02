@@ -34,34 +34,48 @@ def green_field_mask(bgr: np.ndarray) -> np.ndarray:
 
 
 def field_boundary(green: np.ndarray) -> np.ndarray | None:
-    """球场边界：最大绿色轮廓做多边形拟合（平滑规则），无有效区域返回 None。"""
+    """球场边界：最大绿色区域的**凸包 + 多边形拟合** → 直线边（长方形在透视下仍为直边）。
+
+    凸包消除背景近似绿物造成的凹陷锯齿；approxPolyDP 归并为少数直线段。返回顶点数组或 None。
+    """
     cnts, _ = cv2.findContours(green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
         return None
     c = max(cnts, key=cv2.contourArea)
     if cv2.contourArea(c) < 0.03 * green.size:
         return None
-    return cv2.approxPolyDP(c, 0.005 * cv2.arcLength(c, True), True)
+    hull = cv2.convexHull(c)
+    return cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True)
 
 
 def white_line_mask(bgr: np.ndarray) -> np.ndarray:
-    """场内白色长线（直线/曲线）掩膜，返回 uint8 二值(0/255)。
+    """场内白色长线/曲线/闭合曲线掩膜（按球场尺度筛连通域），返回 uint8 二值(0/255)。
 
-    用白色 top-hat（相对局部背景的高对比亮细结构）而非绝对阈值——对割草条纹/明暗鲁棒；
-    闭运算连断裂；连通域长度过滤只留"长"结构（球场线/中圈），剔除球衣白块与小锯齿。
+    白色 top-hat（相对对比，抗割草条纹）→ 闭运算连断裂 → **按球场尺度的连通性筛选**：
+    只保留跨度达到球场相当比例、且"细长/低填充"（线、弧、中圈）的连通域，剔除球员（紧凑
+    高填充块）与离散小聚集。
     """
     field = cv2.erode(green_field_mask(bgr), np.ones((7, 7), np.uint8))
+    ys, xs = np.where(field > 0)
+    if ys.size == 0:
+        return np.zeros(field.shape, np.uint8)
+    fw, fh = xs.max() - xs.min(), ys.max() - ys.min()
+    span_min = 0.10 * max(fw, fh)   # 线跨度至少为球场长边的 ~10%
+
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17))
-    tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, k)   # 亮细结构（相对对比）
+    tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, k)
     m = cv2.bitwise_and(cv2.inRange(tophat, 18, 255), field)
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))  # 连断裂
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
 
     n, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     good = np.zeros(n, dtype=bool)
     for i in range(1, n):
         ww, hh, area = int(stats[i, 2]), int(stats[i, 3]), int(stats[i, 4])
-        good[i] = area >= 40 and max(ww, hh) >= 40   # 只留长结构（线/圈）
+        fill = area / max(ww * hh, 1)          # 填充率：线/弧低，球员块高
+        elong = max(ww, hh) / max(min(ww, hh), 1)
+        good[i] = (max(ww, hh) >= span_min and area >= 30
+                   and (fill <= 0.35 or elong >= 4))
     return np.where(good[labels], 255, 0).astype(np.uint8)
 
 
