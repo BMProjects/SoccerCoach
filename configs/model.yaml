@@ -1,0 +1,62 @@
+# CV 模型选型与权重（M2 检测 / M3 追踪 / M4 分队）
+detector:
+  backend: ultralytics
+  # 专用足球检测器（YOLO26n，roboflow football-players-detection 训练）
+  # 类别: 0=ball 1=goalkeeper 2=player 3=referee —— 天然剔除替补席/观众/裁判
+  weights: weights/football_yolo26n.pt
+  conf_threshold: 0.25
+  iou_threshold: 0.5
+  ball_class_id: 0
+  goalkeeper_class_id: 1
+  player_class_id: 2
+  referee_class_id: 3
+  track_class_ids: [1, 2]    # 送入追踪的类别：门将 + 球员（排除裁判/球）
+  device: 0                  # 显式 GPU（None 会让 ReID 的 onnxruntime device_id 解析失败回退 CPU）
+  imgsz: 1280
+  # 足球检测后端：yolo（默认，独立实例高 imgsz）| tracknet（多帧时序小目标检测）
+  ball_backend: yolo
+  # yolo 后端参数：更高 imgsz + 更低 conf → 小目标召回更高（实测优于 SAHI 切片）
+  ball_imgsz: 1920
+  ball_conf: 0.10
+  # tracknet 后端参数（权重需手动下载，架构=TrackNetV3；缺权重会明确报错）
+  tracknet_weights: weights/tracknet_ball.pt
+  tracknet_gray: false          # 权重为灰度3帧则设 true（in_dim=3）
+  tracknet_heatmap_thresh: 0.5
+  # 通用回退（若无专用权重）：generic COCO person。yolo26n.pt 为最新架构。
+  generic_weights: yolo26n.pt
+  generic_person_class_id: 0
+
+tracker:
+  backend: botsort           # botsort（ultralytics 原生 GMC+ReID）| bytetrack（supervision）
+  config: configs/botsort_reid.yaml
+  # 以下为 supervision bytetrack 回退参数
+  track_activation_threshold: 0.25
+  lost_track_buffer: 30
+  minimum_matching_threshold: 0.8
+  # 后处理 track 合并（缝合断裂碎片）
+  merge_fragments: true
+  merge_max_gap_s: 1.2       # 前后碎片可缝合的最大时间间隔
+  merge_max_speed_ms: 9.0    # 间隔内可达位移上限（约 32 km/h）
+
+team:
+  backend: color_kmeans      # color_kmeans | siglip_kmeans
+  n_teams: 2
+  jersey_crop_top_frac: 0.15 # 球衣区域：bbox 上部 15%~55%
+  jersey_crop_bottom_frac: 0.55
+  vote_over_full_clip: true  # 整段统计投票稳定归属
+
+calibration:
+  mode: auto_keypoint        # manual（人工兜底）| auto_keypoint（YOLOv8-pose 球场关键点）
+  manual_file: manual_calibration.json
+  interpolate_between_keyframes: true
+  keypoint_weights: weights/pitch_kpts_yolov8x_pose.pt  # 或 weights/pitch_kpts_yolo26n.pt
+  keyframe_stride: 1         # 广播机位移动大：逐帧标定
+  min_kpt_conf: 0.5          # 关键点置信度阈值
+  min_points: 6              # 求 homography 的最少关键点（越多越稳，抗共线）
+  smooth: true               # 时序平滑逐帧 H（剔离群 + EMA）
+  smooth_max_rmse_m: 3.0     # 超此重投影 RMSE 的帧视为离群剔除
+  smooth_ema_alpha: 0.4      # EMA 系数（越小越平滑）
+  propagate_optical_flow: true  # 关键点不足的帧用稀疏光流从上一帧传递 homography
+                                # （应对大幅镜头移动/推进：以球场识别为锚，帧间光流补齐）
+  min_spread_x: 0.30         # 关键点在图像横向最小张成占比（不足=只看到局部球场→拒绝硬拟合）
+  min_spread_y: 0.18         # 纵向最小张成占比

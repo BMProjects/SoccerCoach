@@ -1,0 +1,64 @@
+# Demo 运行配置与输入质量门槛（preflight 据此校验，不达标明确报错）
+
+pipeline_version: "0.1.0"
+
+# ---- 标准视频硬性输入约束（审核补强 #1）----
+input_requirements:
+  min_width: 1280           # 推荐 >=720p
+  min_height: 720
+  allowed_fps: [24, 25, 30, 50, 60]
+  min_duration_s: 30        # 最短可用时长
+  recommended_duration_s: [120, 300]  # 建议 2-5 分钟
+  view: tactical_or_stable_broadcast   # 战术/稳定广播远景
+  single_camera: true
+  # 失败条件（preflight 判定/警告）
+  reject_on:
+    - resolution_below_min
+    - fps_out_of_range
+    - duration_below_min
+  warn_on:
+    - frequent_shot_changes   # 频繁镜头切换/集锦
+    - many_closeups_replays   # 大量特写回放
+    - insufficient_pitch_lines # 球场线不足致标定风险
+
+# ---- 分析片段 ----
+segment:
+  start_s: 30.0             # 跳过片头字幕卡，取真实比赛段
+  end_s: 50.0               # null = 到片段末尾
+  target_fps: 15            # 目标抽帧率；实际按整数步长取"有效 fps"换算速度
+
+# ---- 运动指标阈值（成年职业球员，可配）----
+metrics:
+  smoothing_window_frames: 5      # 速度平滑窗口
+  max_plausible_speed_kmh: 38.0   # 超此值判为噪声并裁剪
+  speed_zones_kmh:                # 速度区间边界
+    walk: 7.0
+    jog: 14.0
+    run: 20.0
+    sprint: 25.0                  # >= sprint 阈值且持续判定为冲刺
+  sprint_min_duration_s: 0.7
+  accel_threshold_ms2: 3.0        # 加速次数阈值
+  heatmap_bins: [52, 34]          # 热图网格 (x, y)
+
+# ---- 事件候选（P1 仅展示，不作评分主依据，审核补强 #6）----
+events:
+  enabled: false                  # P1 默认关闭，D3 之后再开
+  possession_dist_m: 3.5          # 球-球员距离持球判定
+  possession_time_tol_frames: 5
+
+# ---- 输出 ----
+# 时序轨迹优化（卡尔曼+RTS 双向平滑，利用前后帧信息）
+trajectory:
+  enabled: true
+  meas_noise_m: 0.6           # 观测噪声（约等于标定误差量级）
+  player_accel_noise_ms2: 4.0 # 球员机动性（过程噪声）
+  ball_accel_noise_ms2: 12.0  # 足球机动性更大
+  player_max_speed_kmh: 40.0
+  ball_max_speed_kmh: 120.0
+
+output:
+  root: data/outputs
+  write_annotated_video: true
+  write_heatmaps: true
+  show_ball: true           # 足球独立原始检测(不入追踪器)+轨迹过滤,已可用
+  show_pitch_lines: true    # 叠加系统识别的球场线（模板经当前帧 homography 反投影）

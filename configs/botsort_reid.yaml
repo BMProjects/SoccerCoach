@@ -1,0 +1,21 @@
+# BoT-SORT 追踪：GMC 相机运动补偿 + 外观 ReID（ultralytics 原生）
+# 用于压制广播机位移动导致的 ID 碎片化。
+tracker_type: botsort
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 60          # 丢失后保留更久，利于遮挡/出画后重接
+match_thresh: 0.8
+fuse_score: true
+
+# 相机运动补偿（broadcast 机位平移/变焦的关键）
+gmc_method: sparseOptFlow
+
+# 外观 ReID（相似球衣下靠外观重关联）
+proximity_thresh: 0.5
+appearance_thresh: 0.25
+with_reid: true
+# ReID 特征来源：auto=用检测器骨干特征（在 GPU 上，零额外模型、最省 CPU）。
+# 也可指向足球专用 ONNX(weights/football_osnet.onnx)，但 onnxruntime 需正确 device
+# 否则回退 CPU 拖慢；实测足球专用 ReID 相对 auto 仅边际提升，故默认 auto。
+model: auto

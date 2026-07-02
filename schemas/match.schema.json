@@ -1,0 +1,172 @@
+{
+  "$defs": {
+    "AttackDirection": {
+      "description": "每队每半场的进攻方向（用于\"朝对方球门\"类指标的归一化）。\n\n值为 \"+x\" 或 \"-x\"：球队在该半场从原点指向的进攻方向。\nhalf 键为字符串 \"1\"/\"2\"。",
+      "properties": {
+        "team": {
+          "title": "Team",
+          "type": "string"
+        },
+        "per_half": {
+          "additionalProperties": {
+            "enum": [
+              "+x",
+              "-x"
+            ],
+            "type": "string"
+          },
+          "title": "Per Half",
+          "type": "object"
+        }
+      },
+      "required": [
+        "team"
+      ],
+      "title": "AttackDirection",
+      "type": "object"
+    },
+    "PitchSpec": {
+      "properties": {
+        "length_m": {
+          "default": 105.0,
+          "title": "Length M",
+          "type": "number"
+        },
+        "width_m": {
+          "default": 68.0,
+          "title": "Width M",
+          "type": "number"
+        },
+        "origin": {
+          "default": "center",
+          "enum": [
+            "center",
+            "corner"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "distance_unit": {
+          "default": "m",
+          "title": "Distance Unit",
+          "type": "string"
+        },
+        "speed_unit": {
+          "default": "km/h",
+          "title": "Speed Unit",
+          "type": "string"
+        }
+      },
+      "title": "PitchSpec",
+      "type": "object"
+    },
+    "VideoMeta": {
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "fps": {
+          "title": "Fps",
+          "type": "number"
+        },
+        "width": {
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "title": "Height",
+          "type": "integer"
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        },
+        "segment_start_s": {
+          "default": 0.0,
+          "title": "Segment Start S",
+          "type": "number"
+        },
+        "segment_end_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment End S"
+        }
+      },
+      "required": [
+        "path",
+        "fps",
+        "width",
+        "height",
+        "duration_s"
+      ],
+      "title": "VideoMeta",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "match_id": {
+      "title": "Match Id",
+      "type": "string"
+    },
+    "video": {
+      "$ref": "#/$defs/VideoMeta"
+    },
+    "pitch": {
+      "$ref": "#/$defs/PitchSpec"
+    },
+    "teams": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Teams",
+      "type": "array"
+    },
+    "attack_directions": {
+      "items": {
+        "$ref": "#/$defs/AttackDirection"
+      },
+      "title": "Attack Directions",
+      "type": "array"
+    },
+    "coordinate_system": {
+      "default": "origin=pitch_center; x in [-L/2,L/2] along length; y in [-W/2,W/2] along width; meters",
+      "title": "Coordinate System",
+      "type": "string"
+    },
+    "pipeline_version": {
+      "default": "0.1.0",
+      "title": "Pipeline Version",
+      "type": "string"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "match_id",
+    "video"
+  ],
+  "title": "MatchMeta",
+  "type": "object"
+}

@@ -1,0 +1,29 @@
+# 标准球场几何与坐标系约定（数据契约的一部分）
+# 坐标原点：球场中心 (0, 0)；单位：米。
+# x 轴沿球场长边，范围 [-length/2, +length/2]；y 轴沿短边，范围 [-width/2, +width/2]。
+# 进攻方向归一化：见 attack_direction，metrics 中"朝对方球门"的量按此翻转。
+length_m: 105.0
+width_m: 68.0
+origin: center            # center | corner
+units:
+  distance: m
+  speed: km/h             # 内部以 m/s 计算，展示层转 km/h
+
+# 标准球场关键点模板（用于人工/自动标定的目标坐标，中心原点，米）
+# 仅列 demo 常用的可见关键点；人工标定时点选其中 4-8 个。
+keypoints:
+  center_mark:            {x: 0.0,     y: 0.0}
+  center_top:             {x: 0.0,     y: 34.0}
+  center_bottom:          {x: 0.0,     y: -34.0}
+  left_goal_top:          {x: -52.5,   y: 3.66}
+  left_goal_bottom:       {x: -52.5,   y: -3.66}
+  right_goal_top:         {x: 52.5,    y: 3.66}
+  right_goal_bottom:      {x: 52.5,    y: -3.66}
+  left_penalty_top:       {x: -36.0,   y: 20.16}
+  left_penalty_bottom:    {x: -36.0,   y: -20.16}
+  right_penalty_top:      {x: 36.0,    y: 20.16}
+  right_penalty_bottom:   {x: 36.0,    y: -20.16}
+  left_corner_top:        {x: -52.5,   y: 34.0}
+  left_corner_bottom:     {x: -52.5,   y: -34.0}
+  right_corner_top:       {x: 52.5,    y: 34.0}
+  right_corner_bottom:    {x: 52.5,    y: -34.0}

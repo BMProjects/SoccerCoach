@@ -1,0 +1,519 @@
+{
+  "$defs": {
+    "Confidence": {
+      "description": "各来源置信度，取值 [0, 1]，缺失为 None。\n\n- det_conf: YOLO 检测框置信度（单帧感知质量）。\n- track_conf: 轨迹连续性（1 - id_switch / 出现帧占比 等聚合）。\n- team_conf: 队伍归属投票一致度。\n- homography_conf: 该球员坐标所依赖标定的可靠度（重投影误差反推）。\n- metric_reliability: 跑动/速度指标可靠度，主要由 homography 与 track 连续性决定，\n  **不与 det_conf 混淆**（审核补强 #4）。\n- event_conf: 事件候选置信度。",
+      "properties": {
+        "det_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Det Conf"
+        },
+        "track_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Conf"
+        },
+        "team_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Team Conf"
+        },
+        "homography_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Homography Conf"
+        },
+        "metric_reliability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metric Reliability"
+        },
+        "event_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Conf"
+        }
+      },
+      "title": "Confidence",
+      "type": "object"
+    },
+    "ContributionItem": {
+      "properties": {
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "weight": {
+          "title": "Weight",
+          "type": "number"
+        },
+        "normalized_value": {
+          "title": "Normalized Value",
+          "type": "number"
+        },
+        "contribution": {
+          "title": "Contribution",
+          "type": "number"
+        }
+      },
+      "required": [
+        "feature",
+        "weight",
+        "normalized_value",
+        "contribution"
+      ],
+      "title": "ContributionItem",
+      "type": "object"
+    },
+    "PerformanceMetrics": {
+      "properties": {
+        "xt_sum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xt Sum"
+        },
+        "actions": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actions"
+        },
+        "danger_zone_entries": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Danger Zone Entries"
+        }
+      },
+      "title": "PerformanceMetrics",
+      "type": "object"
+    },
+    "PhysicalMetrics": {
+      "properties": {
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "top_speed_kmh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Top Speed Kmh"
+        },
+        "avg_speed_kmh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avg Speed Kmh"
+        },
+        "sprints": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sprints"
+        },
+        "high_intensity_runs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High Intensity Runs"
+        },
+        "accelerations": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accelerations"
+        },
+        "distance_by_zone_m": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Distance By Zone M",
+          "type": "object"
+        },
+        "avg_position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "coverage_area_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coverage Area M2"
+        }
+      },
+      "title": "PhysicalMetrics",
+      "type": "object"
+    },
+    "PlayerRecord": {
+      "properties": {
+        "track_id": {
+          "title": "Track Id",
+          "type": "integer"
+        },
+        "team": {
+          "title": "Team",
+          "type": "string"
+        },
+        "jersey_number": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jersey Number"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "role_guess": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role Guess"
+        },
+        "minutes_observed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes Observed"
+        },
+        "physical": {
+          "$ref": "#/$defs/PhysicalMetrics"
+        },
+        "performance": {
+          "$ref": "#/$defs/PerformanceMetrics"
+        },
+        "rating": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rating"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "heatmap_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heatmap Ref"
+        },
+        "clip_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Clip Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "track_id",
+        "team"
+      ],
+      "title": "PlayerRecord",
+      "type": "object"
+    },
+    "Position": {
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "Rating": {
+      "properties": {
+        "role_template": {
+          "title": "Role Template",
+          "type": "string"
+        },
+        "score_by_dim": {
+          "$ref": "#/$defs/RatingDimensions"
+        },
+        "total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total"
+        },
+        "method": {
+          "default": "transparent_weighted",
+          "enum": [
+            "transparent_weighted",
+            "xgboost_shap"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "contributions": {
+          "items": {
+            "$ref": "#/$defs/ContributionItem"
+          },
+          "title": "Contributions",
+          "type": "array"
+        },
+        "disclaimer": {
+          "default": "演示性评级，基于单场视频与透明规则权重；受样本量、标定与追踪质量影响，不作选拔/引援的唯一依据，最终由球探/教练决定。",
+          "title": "Disclaimer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role_template",
+        "score_by_dim"
+      ],
+      "title": "Rating",
+      "type": "object"
+    },
+    "RatingDimensions": {
+      "description": "分维度评分（0-100），P1 为透明规则权重结果（审核补强 #5）。",
+      "properties": {
+        "movement": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Movement"
+        },
+        "attack_involvement": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attack Involvement"
+        },
+        "defense_involvement": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Defense Involvement"
+        },
+        "space_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Space Value"
+        },
+        "reliability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reliability"
+        }
+      },
+      "title": "RatingDimensions",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "match_id": {
+      "title": "Match Id",
+      "type": "string"
+    },
+    "players": {
+      "items": {
+        "$ref": "#/$defs/PlayerRecord"
+      },
+      "title": "Players",
+      "type": "array"
+    }
+  },
+  "required": [
+    "match_id"
+  ],
+  "title": "PlayersDoc",
+  "type": "object"
+}

@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "Confidence": {
+      "description": "各来源置信度，取值 [0, 1]，缺失为 None。\n\n- det_conf: YOLO 检测框置信度（单帧感知质量）。\n- track_conf: 轨迹连续性（1 - id_switch / 出现帧占比 等聚合）。\n- team_conf: 队伍归属投票一致度。\n- homography_conf: 该球员坐标所依赖标定的可靠度（重投影误差反推）。\n- metric_reliability: 跑动/速度指标可靠度，主要由 homography 与 track 连续性决定，\n  **不与 det_conf 混淆**（审核补强 #4）。\n- event_conf: 事件候选置信度。",
+      "properties": {
+        "det_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Det Conf"
+        },
+        "track_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Track Conf"
+        },
+        "team_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Team Conf"
+        },
+        "homography_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Homography Conf"
+        },
+        "metric_reliability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metric Reliability"
+        },
+        "event_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Conf"
+        }
+      },
+      "title": "Confidence",
+      "type": "object"
+    },
+    "EventRecord": {
+      "properties": {
+        "type": {
+          "enum": [
+            "touch",
+            "pass",
+            "shot",
+            "tackle",
+            "danger_entry",
+            "press"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "frame": {
+          "title": "Frame",
+          "type": "integer"
+        },
+        "timestamp_s": {
+          "title": "Timestamp S",
+          "type": "number"
+        },
+        "x_pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X Pitch"
+        },
+        "y_pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y Pitch"
+        },
+        "actor_track_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor Track Id"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "verified": {
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "frame",
+        "timestamp_s"
+      ],
+      "title": "EventRecord",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "match_id": {
+      "title": "Match Id",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/EventRecord"
+      },
+      "title": "Events",
+      "type": "array"
+    }
+  },
+  "required": [
+    "match_id"
+  ],
+  "title": "EventsDoc",
+  "type": "object"
+}

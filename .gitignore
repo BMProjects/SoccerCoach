@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Environment / lock (uv resolves from pyproject)
+uv.lock
+
+# Model weights (download manually — see README)
+weights/
+*.pt
+*.pth
+*.pth.tar
+*.onnx
+*.engine
+
+# Data: inputs, intermediate, outputs (never commit)
+data/raw/*
+data/frames/*
+data/outputs/*
+!data/**/.gitkeep
+
+# Media / heavy artifacts
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.parquet
+
+# Docs images are committed explicitly (see !docs/images below)
+# (docs/images/*.webp|png|jpg are small demo assets and ARE committed)
+!docs/images/**
+
+# OS
+.DS_Store
