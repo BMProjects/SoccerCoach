@@ -14,6 +14,22 @@ import numpy as np
 from .geometry import apply_homography
 
 
+def green_field_mask(bgr: np.ndarray) -> np.ndarray:
+    """绿茵场区域掩膜（HSV 绿色阈值 + 闭运算填洞），返回 uint8 二值(0/255)。"""
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    green = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
+    return cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+
+
+def field_boundary(green: np.ndarray) -> np.ndarray | None:
+    """绿茵场最大连通轮廓（球场边界）；无有效区域返回 None。"""
+    cnts, _ = cv2.findContours(green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not cnts:
+        return None
+    c = max(cnts, key=cv2.contourArea)
+    return c if cv2.contourArea(c) > 0.03 * green.size else None
+
+
 def white_line_mask(bgr: np.ndarray) -> np.ndarray:
     """在绿色球场区域内提取白线像素（只保留细长线状结构），返回 uint8 二值(0/255)。
 
@@ -21,8 +37,7 @@ def white_line_mask(bgr: np.ndarray) -> np.ndarray:
     的连通域。绿色场地掩膜把场外白色排除，连通域形状过滤把场内白衣排除。
     """
     hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    green = cv2.inRange(hsv, (30, 30, 30), (95, 255, 255))
-    green = cv2.morphologyEx(green, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
+    green = green_field_mask(bgr)
     field = cv2.erode(green, np.ones((5, 5), np.uint8))  # 收一点，避开边界杂白
     white = cv2.inRange(hsv, (0, 0, 165), (180, 60, 255))
     lines = cv2.morphologyEx(cv2.bitwise_and(white, field), cv2.MORPH_OPEN,
